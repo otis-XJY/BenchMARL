@@ -5,4 +5,5 @@
 #
 
 from .callback import Callback
+from .episode_csv_callback import EpisodeCsvCallback
 from .experiment import Experiment, ExperimentConfig

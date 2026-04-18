@@ -1,0 +1,18 @@
+{
+  "algorithm": "maddpg",
+  "seed": 2,
+  "max_steps": 200,
+  "n_agents": 4,
+  "max_n_frames": 1500000,
+  "off_policy_collected_frames_per_batch": 24000,
+  "off_policy_train_batch_size": 256,
+  "off_policy_memory_size": 2000000,
+  "off_policy_n_optimizer_steps": 1000,
+  "evaluation_interval": 120000,
+  "loggers": [
+    "csv"
+  ],
+  "render": true,
+  "train_device": "cuda:0",
+  "git_rev": "279af3b79c60f3f3fdd7172c195341e7441fd9de"
+}

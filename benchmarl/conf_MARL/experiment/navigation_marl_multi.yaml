@@ -1,0 +1,19 @@
+# Hydra: composes with base_experiment. For Python scripts, merge this file on top of
+# benchmarl/conf_MARL/experiment/base_experiment.yaml (see scripts/navigation_marl/run_navigation_study.py).
+defaults:
+  - base_experiment_multi
+  - _self_
+
+# Fair comparison: same total env frames for ISAC vs MADDPG (override as needed).
+max_n_frames: 1_500_000
+
+# Must divide off_policy_collected_frames_per_batch (24_000).
+evaluation_interval: 120_000
+
+# Training logs + eval videos (see Logger.log_evaluation).
+loggers: [csv]
+render: True
+evaluation: True
+
+# Fewer eval episodes than default 10 reduces video I/O during sweeps (optional).
+evaluation_episodes: 5
