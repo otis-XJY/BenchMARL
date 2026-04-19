@@ -3,6 +3,7 @@
 # Hydra
 **/outputs/
 **/multirun/
+**/results/
 
 # Docs
 docs/output/

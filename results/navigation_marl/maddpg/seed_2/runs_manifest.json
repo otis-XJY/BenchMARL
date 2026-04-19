@@ -1,6 +1,7 @@
 {
   "algorithm": "maddpg",
   "seed": 2,
+  "experiment_yaml": "navigation_marl.yaml",
   "max_steps": 200,
   "n_agents": 4,
   "max_n_frames": 1500000,
@@ -14,5 +15,6 @@
   ],
   "render": true,
   "train_device": "cuda:0",
-  "git_rev": "279af3b79c60f3f3fdd7172c195341e7441fd9de"
+  "sampling_device": "cuda:0",
+  "git_rev": "0492be1ddbf45f75bb5312f26c6f3c798c016964"
 }
