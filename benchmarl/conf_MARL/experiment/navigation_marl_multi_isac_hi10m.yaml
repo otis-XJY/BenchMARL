@@ -1,0 +1,44 @@
+# ISAC navigation (multi-agent) profile tuned for higher final return.
+# - Longer training horizon (10M env frames)
+# - Larger batches + more update steps (better asymptotic performance on this task)
+# - PER enabled to improve sample efficiency
+# - Render only applies to evaluation in BenchMARL (see Experiment._evaluation_loop)
+defaults:
+  - base_experiment
+  - _self_
+
+# --- Budget / evaluation cadence ---
+max_n_frames: 10_000_000
+# Must be a multiple of off_policy_collected_frames_per_batch (48k * 5 = 240k)
+evaluation_interval: 240_000
+evaluation: True
+evaluation_episodes: 10
+evaluation_deterministic_actions: True
+
+# Eval-only videos (no training render path in BenchMARL)
+render: True
+
+loggers: [csv]
+
+# --- Off-policy schedule (bigger + longer for higher final return) ---
+off_policy_collected_frames_per_batch: 48_000
+off_policy_n_envs_per_worker: 96
+
+# More gradient steps per iteration; paired with larger train batch.
+off_policy_n_optimizer_steps: 1500
+off_policy_train_batch_size: 1024
+
+# Larger replay for longer horizon training.
+off_policy_memory_size: 5_000_000
+off_policy_init_random_frames: 10_000
+
+# Prioritized replay (PER) requires TorchRL segment-tree extensions (SumSegmentTreeFp32).
+# Your current TorchRL build does not provide them, so keep PER disabled.
+off_policy_use_prioritized_replay_buffer: False
+off_policy_prb_alpha: 0.6
+off_policy_prb_beta: 0.4
+
+# --- Optimizer / target network (slightly more conservative for long runs) ---
+lr: 0.00003
+polyak_tau: 0.005
+

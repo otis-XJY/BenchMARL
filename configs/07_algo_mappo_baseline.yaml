@@ -1,0 +1,25 @@
+# =============================================================================
+# 实验 7a: 基线算法 — MAPPO (原始参数)
+# =============================================================================
+# 用途: 作为其他算法对比的基准
+# 运行: python run_algorithm_compare.py --config configs/07_algo_mappo_baseline.yaml
+# =============================================================================
+
+algo: mappo
+seeds: [0, 1, 2]
+total_frames: 200000
+
+train_device: "cuda:0"
+sampling_device: "cuda:0"
+buffer_device: "cuda:0"
+
+frames_per_batch: 2000
+n_envs: 10
+minibatch_iters: 10
+minibatch_size: 500
+lr: 0.00005
+
+eval_interval: 20000
+eval_episodes: 5
+
+save_folder: "outputs/algo_compare_mappo_baseline"

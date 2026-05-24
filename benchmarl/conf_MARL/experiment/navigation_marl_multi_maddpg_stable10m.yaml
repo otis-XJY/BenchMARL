@@ -1,0 +1,53 @@
+# MADDPG navigation (multi-agent) profile aligned with MADDPG characteristics:
+# - Deterministic policies are sensitive to critic instability → conservative LR + slow targets.
+# - Off-policy with centralized critic → benefit from larger replay + longer random warmup.
+# - Exploration must persist long enough (slow anneal) to avoid early collapse to poor coordination.
+#
+# Goal: higher *final* return with reduced seed variance, while reliably reaching 10M frames.
+defaults:
+  - base_experiment_multi
+  - _self_
+
+# --- Budget / evaluation cadence ---
+max_n_frames: 10_000_000
+# 16k * 30 = 480k (fewer evals → less I/O, more stable throughput)
+evaluation_interval: 480_000
+evaluation: True
+evaluation_episodes: 10
+evaluation_deterministic_actions: True
+loggers: [csv]
+
+# Important for long sweeps: disable video I/O; re-enable only for a final "demo" run.
+render: False
+
+# --- Collection / update schedule ---
+# Increase batch modestly to reduce gradient noise, but keep UTD moderate.
+off_policy_collected_frames_per_batch: 16_000
+off_policy_n_envs_per_worker: 64
+
+# Moderate number of optimizer steps to avoid over-updating on stale/off-distribution data.
+off_policy_n_optimizer_steps: 400
+
+# Larger SGD batch stabilizes critic training in MADDPG.
+off_policy_train_batch_size: 1024
+
+# Replay buffer & warmup: crucial for MADDPG stability.
+off_policy_memory_size: 5_000_000
+off_policy_init_random_frames: 200_000
+
+# Keep PER disabled (TorchRL segment-tree extensions may be unavailable).
+off_policy_use_prioritized_replay_buffer: False
+off_policy_prb_alpha: 0.6
+off_policy_prb_beta: 0.4
+
+# --- Exploration ---
+# Start with moderate noise and anneal slowly across most of training.
+exploration_eps_init: 0.30
+exploration_eps_end: 0.02
+exploration_anneal_frames: 7_000_000
+
+# --- Optimizer / targets ---
+# Conservative learning rate + slower target nets reduce critic divergence and seed variance.
+lr: 0.00001
+polyak_tau: 0.0005
+

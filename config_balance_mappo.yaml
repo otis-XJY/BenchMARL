@@ -1,0 +1,86 @@
+# =============================================================================
+# MAPPO Balance — 统一训练配置
+# =============================================================================
+# 使用方式:
+#   python mappo_balance_improved.py --config config_balance_mappo.yaml
+#   python mappo_balance_improved.py --config config_balance_mappo.yaml --mode compare --seeds 0,1,2
+# 命令行参数会覆盖 YAML 中的值
+# =============================================================================
+
+# --- 运行模式 ---
+mode: compare                    # baseline / improved / compare
+seeds: [0, 1, 2]                 # 多 seed 对比
+
+# --- 设备 ---
+train_device: "cuda:0"
+sampling_device: "cuda:0"
+buffer_device: "cuda:0"
+improved_auto_device: true       # improved 模式自动选择空闲 GPU
+
+# --- 训练预算 ---
+total_frames: 200000
+
+# --- Baseline 超参数 (MAPPO 论文默认) ---
+baseline:
+  frames_per_batch: 2000
+  n_envs: 10
+  minibatch_iters: 10
+  minibatch_size: 500
+  lr: 0.00005                    # BenchMARL YAML 默认
+
+# --- Improved 超参数 ---
+improved:
+  frames_per_batch: 4000
+  n_envs: 40
+  minibatch_iters: 10
+  full_batch: true               # minibatch_size = frames_per_batch
+
+  # MAPPO 超参数 (论文标准值)
+  lr: 0.0003
+  clip_epsilon: 0.2
+  entropy_coef: 0.002
+  critic_coef: 1.0
+  lambda: 0.95                   # GAE lambda
+  gamma: 0.99
+  clip_grad_val: 5.0
+  loss_critic_type: "smooth_l1"
+
+  # 网络架构
+  actor_cells: [256, 256]
+  critic_cells: [512, 512]
+  activation: "torch.nn.Tanh"
+
+  # --- Reward Shaping ---
+  reward_shaping: true
+  shaping_coef: 2.0
+  action_penalty_coef: 0.0005
+
+  # --- Advantage Normalization (MAPPO 论文标配) ---
+  advantage_norm: true
+
+  # --- Adaptive Entropy (ERPPO, arXiv:2605.13131) ---
+  adaptive_entropy: true
+  entropy_min: 0.0005
+  entropy_max: 0.01
+
+  # --- Curriculum Learning (MAESTRO, arXiv:2511.19253) ---
+  curriculum: true
+  curriculum_initial_mass: 2.0   # 起始 package 质量 (简单)
+  curriculum_final_mass: 5.0     # 最终 package 质量 (目标难度)
+  curriculum_frames: 150000      # 课程完成帧数
+
+  # --- Decomposed Critic (MCEM-NCD, arXiv:2511.18671) ---
+  decomposed_critic: false       # 是否启用分解式 critic
+  agent_embed_cells: [128, 128]  # agent-level MLP
+  team_cells: [256, 256]         # team-level MLP
+
+# --- 评估 ---
+eval_interval: 20000
+eval_episodes: 5
+eval_static: true
+
+# --- 输出 ---
+save_name: "vmas_balance_mappo_compare"
+tensorboard: false
+create_json: true
+clean: false                     # 是否清除旧结果

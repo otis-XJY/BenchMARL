@@ -1,0 +1,42 @@
+# MADDPG navigation (multi-agent) profile tuned for stronger final return.
+# Emphasis: long horizon + smoother optimization + longer exploration anneal.
+defaults:
+  - base_experiment_multi
+  - _self_
+
+# --- Budget / evaluation cadence ---
+max_n_frames: 10_000_000
+# Must divide off_policy_collected_frames_per_batch (16k * 15 = 240k)
+evaluation_interval: 240_000
+loggers: [csv]
+evaluation: True
+evaluation_episodes: 10
+evaluation_deterministic_actions: True
+
+# Render is only used during evaluation in BenchMARL.
+render: True
+
+# --- Off-policy schedule (more data + moderate update ratio) ---
+off_policy_collected_frames_per_batch: 16_000
+off_policy_n_envs_per_worker: 64
+off_policy_n_optimizer_steps: 600
+off_policy_train_batch_size: 1024
+
+# Larger replay for long training; keep random warmup for coverage.
+off_policy_memory_size: 5_000_000
+off_policy_init_random_frames: 50_000
+
+# Keep PER disabled: TorchRL segment-tree extensions may be unavailable.
+off_policy_use_prioritized_replay_buffer: False
+off_policy_prb_alpha: 0.6
+off_policy_prb_beta: 0.4
+
+# --- Exploration (MADDPG is sensitive; anneal slowly) ---
+exploration_eps_init: 0.20
+exploration_eps_end: 0.01
+exploration_anneal_frames: 4_000_000
+
+# --- Optimizer / targets (conservative for stability over 10M) ---
+lr: 0.00002
+polyak_tau: 0.001
+

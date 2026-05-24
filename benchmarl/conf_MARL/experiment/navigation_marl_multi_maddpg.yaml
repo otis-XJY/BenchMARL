@@ -1,0 +1,22 @@
+# MADDPG-focused multi navigation: lighter batches + exploration + slower targets.
+# Same frame budget as navigation_marl_multi_isac.yaml for fair sweeps.
+defaults:
+  - base_experiment_multi
+  - _self_
+
+max_n_frames: 3_000_000
+evaluation_interval: 120_000
+loggers: [csv]
+render: True
+evaluation: True
+evaluation_episodes: 5
+
+off_policy_collected_frames_per_batch: 8_000
+off_policy_n_envs_per_worker: 32
+off_policy_n_optimizer_steps: 300
+off_policy_init_random_frames: 2_000
+
+exploration_eps_init: 0.25
+exploration_anneal_frames: 750_000
+lr: 0.00003
+polyak_tau: 0.002

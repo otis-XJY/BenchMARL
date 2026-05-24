@@ -20,7 +20,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Set
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -56,11 +56,22 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument(
         "--experiment-yaml",
         type=str,
-        default="navigation_marl.yaml",
+        default=None,
         help=(
-            "Basename under benchmarl/conf_MARL/experiment/ merged on base_experiment.yaml "
-            "(e.g. navigation_marl_multi.yaml)"
+            "If set, use this yaml for every algorithm; otherwise use per-algorithm defaults."
         ),
+    )
+    p.add_argument(
+        "--experiment-yaml-isac",
+        type=str,
+        default="navigation_marl.yaml",
+        help="Experiment yaml basename for isac when --experiment-yaml is unset.",
+    )
+    p.add_argument(
+        "--experiment-yaml-maddpg",
+        type=str,
+        default="navigation_marl.yaml",
+        help="Experiment yaml basename for maddpg when --experiment-yaml is unset.",
     )
     p.add_argument("--n-agents", type=int, default=4)
     p.add_argument("--max-steps", type=int, default=200)
@@ -70,7 +81,19 @@ def main(argv: Optional[List[str]] = None) -> None:
         help="Very short run (24k frames, one collection iter) for sanity check",
     )
     args = p.parse_args(argv)
-    _core.resolve_experiment_override_yaml(args.experiment_yaml)
+
+    def _yaml_for_algo(algo: str) -> str:
+        if args.experiment_yaml is not None:
+            return args.experiment_yaml
+        return (
+            args.experiment_yaml_isac
+            if algo.lower() == "isac"
+            else args.experiment_yaml_maddpg
+        )
+
+    yamls_to_check: Set[str] = {_yaml_for_algo(a) for a in args.algos}
+    for y in sorted(yamls_to_check):
+        _core.resolve_experiment_override_yaml(y)
 
     output_dir = args.output_dir.resolve()
     max_override: Optional[int] = args.max_n_frames
@@ -78,8 +101,9 @@ def main(argv: Optional[List[str]] = None) -> None:
         max_override = 24_000
 
     for algo in args.algos:
+        exp_yaml = _yaml_for_algo(algo)
         for seed in args.seeds:
-            print(f"=== {algo} seed={seed} ===", flush=True)
+            print(f"=== {algo} seed={seed} yaml={exp_yaml} ===", flush=True)
             _core.run_single_experiment(
                 algo,
                 seed,
@@ -87,7 +111,7 @@ def main(argv: Optional[List[str]] = None) -> None:
                 max_n_frames_override=max_override,
                 n_agents=args.n_agents,
                 max_steps=args.max_steps,
-                experiment_yaml=args.experiment_yaml,
+                experiment_yaml=exp_yaml,
             )
 
 

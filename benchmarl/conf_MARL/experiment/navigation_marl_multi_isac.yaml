@@ -1,0 +1,22 @@
+# ISAC-focused multi navigation: stronger off-policy schedule (matches base_experiment
+# defaults) so Python merge does not inherit MADDPG-stability knobs.
+#
+# See navigation_marl_multi_maddpg.yaml for the complementary MADDPG profile.
+defaults:
+  - base_experiment
+  - _self_
+
+max_n_frames: 3_000_000
+evaluation_interval: 120_000
+loggers: [csv]
+render: True
+evaluation: True
+evaluation_episodes: 5
+
+off_policy_collected_frames_per_batch: 24_000
+off_policy_n_envs_per_worker: 48
+off_policy_n_optimizer_steps: 1_000
+off_policy_init_random_frames: 0
+
+lr: 0.00005
+polyak_tau: 0.005

@@ -1,0 +1,25 @@
+# =============================================================================
+# 实验 7d: 基线算法 — MASAC (Multi-Agent SAC)
+# =============================================================================
+# 用途: off-policy 基线对比 (SAC 变体)
+# 运行: python run_algorithm_compare.py --config configs/07_algo_masac.yaml
+# =============================================================================
+
+algo: masac
+seeds: [0, 1, 2]
+total_frames: 200000
+
+train_device: "cuda:3"
+sampling_device: "cuda:3"
+buffer_device: "cuda:3"
+
+frames_per_batch: 2000
+n_envs: 10
+minibatch_iters: 10
+minibatch_size: 256
+lr: 0.0003
+
+eval_interval: 20000
+eval_episodes: 5
+
+save_folder: "outputs/algo_compare_masac"

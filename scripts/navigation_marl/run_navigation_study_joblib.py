@@ -4,12 +4,21 @@
 # This source code is licensed under the license found in the
 # LICENSE file in the root directory of this source tree.
 
+# python scripts/navigation_marl/analyze_navigation_runs.py \
+#   --root results/navigation_maddpg_hi10m_0420 \
+#   --extra-scalar train_agents_loss_actor.csv \
+#   --extra-scalar train_agents_loss_value.csv
+
 """Parallel navigation study (layer 2): same outputs as ``run_navigation_study.py`` via joblib.
 
 Uses the ``joblib`` package directly (scheduling pattern similar to Hydra's JoblibLauncher,
 but **not** ``override hydra/launcher: joblib`` on ``benchmarl/run.py``).
 
 Install: ``pip install joblib``
+
+By default, ISAC uses ``navigation_marl_multi_isac.yaml`` and MADDPG uses
+``navigation_marl_multi_maddpg.yaml``; pass ``--experiment-yaml <name>`` to use one file
+for every algorithm.
 """
 
 from __future__ import annotations
@@ -18,7 +27,7 @@ import argparse
 import sys
 import warnings
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Set, Tuple
 
 import torch
 
@@ -87,11 +96,23 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument(
         "--experiment-yaml",
         type=str,
-        default="navigation_marl_multi.yaml",
+        default=None,
         help=(
-            "Basename of yaml under benchmarl/conf_MARL/experiment/ merged on top of "
-            "base_experiment.yaml (e.g. navigation_marl_multi.yaml)"
+            "If set, use this experiment yaml for every algorithm (overrides "
+            "--experiment-yaml-isac / --experiment-yaml-maddpg)."
         ),
+    )
+    p.add_argument(
+        "--experiment-yaml-isac",
+        type=str,
+        default="navigation_marl_multi_isac.yaml",
+        help="Experiment yaml basename when algorithm is isac (default: split multi profile).",
+    )
+    p.add_argument(
+        "--experiment-yaml-maddpg",
+        type=str,
+        default="navigation_marl_multi_maddpg.yaml",
+        help="Experiment yaml basename when algorithm is maddpg (default: split multi profile).",
     )
     p.add_argument("--n-agents", type=int, default=4)
     p.add_argument("--max-steps", type=int, default=200)
@@ -126,7 +147,19 @@ def main(argv: Optional[List[str]] = None) -> None:
         help="Comma-separated GPU indices for round_robin (e.g. 0,1)",
     )
     args = p.parse_args(argv)
-    _core.resolve_experiment_override_yaml(args.experiment_yaml)
+
+    def _yaml_for_algo(algo: str) -> str:
+        if args.experiment_yaml is not None:
+            return args.experiment_yaml
+        return (
+            args.experiment_yaml_isac
+            if algo.lower() == "isac"
+            else args.experiment_yaml_maddpg
+        )
+
+    yamls_to_check: Set[str] = {_yaml_for_algo(a) for a in args.algos}
+    for y in sorted(yamls_to_check):
+        _core.resolve_experiment_override_yaml(y)
 
     output_dir = args.output_dir.resolve()
     max_override: Optional[int] = args.max_n_frames
@@ -156,6 +189,7 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     def _run(job_index: int, algo: str, seed: int) -> None:
         train_d, samp_d = _devices_for_job(job_index, args.device_strategy, cuda_list)
+        exp_yaml = _yaml_for_algo(algo)
         meta = {
             "backend": "joblib",
             "entry": "run_navigation_study_joblib.py",
@@ -163,10 +197,13 @@ def main(argv: Optional[List[str]] = None) -> None:
             "device_strategy": args.device_strategy,
             "cuda_devices": cuda_list,
             "job_index": job_index,
-            "experiment_yaml": Path(args.experiment_yaml).name,
+            "experiment_yaml": Path(exp_yaml).name,
+            "experiment_yaml_shared_override": args.experiment_yaml,
+            "experiment_yaml_isac": args.experiment_yaml_isac,
+            "experiment_yaml_maddpg": args.experiment_yaml_maddpg,
         }
         print(
-            f"=== {algo} seed={seed} train={train_d} sampling={samp_d} ===",
+            f"=== {algo} seed={seed} yaml={exp_yaml} train={train_d} sampling={samp_d} ===",
             flush=True,
         )
         _core.run_single_experiment(
@@ -179,7 +216,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             train_device=train_d,
             sampling_device=samp_d,
             parallel_meta=meta,
-            experiment_yaml=args.experiment_yaml,
+            experiment_yaml=exp_yaml,
         )
 
     Parallel(n_jobs=args.n_jobs, backend=args.backend)(

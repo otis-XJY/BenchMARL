@@ -1,13 +1,20 @@
-# Hydra: composes with base_experiment. For Python scripts, merge this file on top of
-# benchmarl/conf_MARL/experiment/base_experiment.yaml (see scripts/navigation_marl/run_navigation_study.py).
+# Hydra: composes with base_experiment_multi when launched via Hydra.
+#
+# Python ``run_navigation_study_joblib.py`` defaults to **split** experiment yamls
+# (``navigation_marl_multi_isac.yaml`` / ``navigation_marl_multi_maddpg.yaml``) so ISAC
+# keeps the stronger 24k/1000-step schedule while MADDPG keeps the lighter multi profile.
+# Pass ``--experiment-yaml navigation_marl_multi.yaml`` to force this single file for both.
+#
+# IMPORTANT (scripts/navigation_marl/*): `_read_yaml_config` drops the `defaults:` list, so
+# anything you need from `base_experiment_multi.yaml` MUST be duplicated here for Python runs.
 defaults:
   - base_experiment_multi
   - _self_
 
 # Fair comparison: same total env frames for ISAC vs MADDPG (override as needed).
-max_n_frames: 1_500_000
+max_n_frames: 3_000_000
 
-# Must divide off_policy_collected_frames_per_batch (24_000).
+# Must divide off_policy_collected_frames_per_batch (see explicit value below).
 evaluation_interval: 120_000
 
 # Training logs + eval videos (see Logger.log_evaluation).
@@ -17,3 +24,20 @@ evaluation: True
 
 # Fewer eval episodes than default 10 reduces video I/O during sweeps (optional).
 evaluation_episodes: 5
+
+# --- Explicit `base_experiment_multi` off-policy schedule (required for Python merge) ---
+off_policy_collected_frames_per_batch: 8_000
+off_policy_n_envs_per_worker: 32
+off_policy_n_optimizer_steps: 300
+off_policy_init_random_frames: 2_000
+
+# --- Tuning from results/navigation_marl_multi/summary.json ---
+# MADDPG aggregate eval reward was ~-3.2 with high seed variance vs ISAC ~+0.16; collection
+# uses AdditiveGaussianModule with sigma_init = exploration_eps_init. 0.8 on top of Tanh
+# actions is often excessive; milder noise + longer anneal stabilizes exploration.
+exploration_eps_init: 0.25
+exploration_anneal_frames: 750_000
+
+# Slightly slower target nets + lower LR reduce critic/actor overshoot common in MADDPG.
+lr: 0.00003
+polyak_tau: 0.002

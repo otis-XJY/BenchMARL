@@ -1,0 +1,58 @@
+# =============================================================================
+# 实验 6: 启用 Decomposed Critic
+# =============================================================================
+# 用途: 验证分解式 Critic 的贡献 (MCEM-NCD, arXiv:2511.18671)
+# 运行: python mappo_balance_improved.py --config configs/06_with_decomposed_critic.yaml
+# =============================================================================
+
+mode: improved
+seeds: [0, 1, 2]
+
+train_device: "cuda:5"
+sampling_device: "cuda:5"
+buffer_device: "cuda:5"
+improved_auto_device: false
+
+total_frames: 200000
+
+improved:
+  frames_per_batch: 4000
+  n_envs: 40
+  minibatch_iters: 10
+  full_batch: true
+  lr: 0.0003
+  clip_epsilon: 0.2
+  entropy_coef: 0.002
+  critic_coef: 1.0
+  lambda: 0.95
+  gamma: 0.99
+  clip_grad_val: 5.0
+  loss_critic_type: "smooth_l1"
+  actor_cells: [256, 256]
+  critic_cells: [512, 512]
+  activation: "torch.nn.Tanh"
+
+  reward_shaping: true
+  shaping_coef: 2.0
+  action_penalty_coef: 0.0005
+
+  advantage_norm: true
+  adaptive_entropy: true
+  entropy_min: 0.0005
+  entropy_max: 0.01
+
+  curriculum: true
+  curriculum_initial_mass: 2.0
+  curriculum_final_mass: 5.0
+  curriculum_frames: 150000
+
+  # 启用 decomposed critic
+  decomposed_critic: true
+  agent_embed_cells: [128, 128]
+  team_cells: [256, 256]
+
+eval_interval: 20000
+eval_episodes: 5
+eval_static: true
+save_name: "exp06_with_decomposed_critic"
+create_json: true

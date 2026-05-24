@@ -1,0 +1,25 @@
+# =============================================================================
+# 实验 7b: 基线算法 — IPPO (Independent PPO)
+# =============================================================================
+# 用途: 与 MAPPO 对比，展示 centralized critic 的价值
+# 运行: python run_algorithm_compare.py --config configs/07_algo_ippo.yaml
+# =============================================================================
+
+algo: ippo
+seeds: [0, 1, 2]
+total_frames: 200000
+
+train_device: "cuda:1"
+sampling_device: "cuda:1"
+buffer_device: "cuda:1"
+
+frames_per_batch: 2000
+n_envs: 10
+minibatch_iters: 10
+minibatch_size: 500
+lr: 0.00005
+
+eval_interval: 20000
+eval_episodes: 5
+
+save_folder: "outputs/algo_compare_ippo"

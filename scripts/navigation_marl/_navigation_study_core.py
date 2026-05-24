@@ -22,6 +22,7 @@ from benchmarl.utils import _read_yaml_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONF_MARL = REPO_ROOT / "benchmarl" / "conf_MARL"
+CONF_MODEL_LAYERS = REPO_ROOT / "benchmarl" / "conf" / "model" / "layers"
 
 
 def resolve_experiment_override_yaml(experiment_yaml: str) -> Path:
@@ -108,8 +109,20 @@ def run_single_experiment(
     task.config["max_steps"] = max_steps
     task.config["n_agents"] = n_agents
 
-    model_cfg = MlpConfig.get_from_yaml()
-    critic_cfg = MlpConfig.get_from_yaml()
+    # Keep default behavior for existing studies, but allow a larger MLP for the
+    # dedicated hi10m navigation sweep without changing global defaults.
+    exp_name = Path(experiment_yaml).name
+    if exp_name in (
+        "navigation_marl_multi_isac_hi10m.yaml",
+        "navigation_marl_multi_maddpg_hi10m.yaml",
+        "navigation_marl_multi_maddpg_stable10m.yaml",
+    ):
+        mlp_path = str((CONF_MODEL_LAYERS / "mlp_navigation_large.yaml").resolve())
+        model_cfg = MlpConfig.get_from_yaml(mlp_path)
+        critic_cfg = MlpConfig.get_from_yaml(mlp_path)
+    else:
+        model_cfg = MlpConfig.get_from_yaml()
+        critic_cfg = MlpConfig.get_from_yaml()
 
     manifest = {
         "algorithm": algo_l,
