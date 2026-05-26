@@ -13,7 +13,7 @@ sampling_device: "cuda:0"
 buffer_device: "cuda:0"
 improved_auto_device: true
 
-total_frames: 200000
+total_frames: 400000
 
 baseline:
   frames_per_batch: 2000
@@ -55,8 +55,19 @@ improved:
 
   decomposed_critic: false
 
+# --- Evaluation (matching BenchMARL reference) ---
+evaluation: true
 eval_interval: 20000
-eval_episodes: 5
+eval_episodes: 10
+evaluation_deterministic_actions: true
 eval_static: true
+render: true
+
+# --- Output ---
 save_name: "exp01_standard_compare"
 create_json: true
+
+# --- Early Stopping ---
+early_stopping: true
+early_stopping_patience: 5
+early_stopping_delta: 1.0

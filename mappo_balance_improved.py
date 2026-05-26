@@ -58,6 +58,52 @@ from benchmarl.models.common import Model, ModelConfig
 from benchmarl.models.mlp import MlpConfig
 
 
+# ---------------------------------------------------------------------------
+# Monkey-patch: provide torchvision.io.write_video via PyAV if the installed
+# torchvision build was compiled without video support.
+# ---------------------------------------------------------------------------
+def _ensure_write_video():
+    try:
+        import torchvision.io
+        if hasattr(torchvision.io, "write_video"):
+            return  # already available
+    except ImportError:
+        pass
+
+    try:
+        import av
+        import numpy as np
+
+        def _write_video_av(filepath, vid_array, fps=25, **kwargs):
+            """Write a [T, H, W, C] uint8 array to MP4 via PyAV."""
+            if isinstance(vid_array, torch.Tensor):
+                vid_array = vid_array.cpu().numpy()
+            vid_array = np.asarray(vid_array)
+            if vid_array.dtype != np.uint8:
+                vid_array = vid_array.clip(0, 255).astype(np.uint8)
+            t, h, w, c = vid_array.shape
+            container = av.open(filepath, mode="w")
+            stream = container.add_stream("h264", rate=int(fps))
+            stream.width = w
+            stream.height = h
+            stream.pix_fmt = "yuv420p"
+            for frame_idx in range(t):
+                frame = av.VideoFrame.from_ndarray(vid_array[frame_idx], format="rgb24")
+                for packet in stream.encode(frame):
+                    container.mux(packet)
+            for packet in stream.encode():
+                container.mux(packet)
+            container.close()
+
+        import torchvision.io
+        torchvision.io.write_video = _write_video_av
+    except ImportError:
+        pass
+
+
+_ensure_write_video()
+
+
 # ---------------------------------------------------------------------
 # 1. Training-only reward shaping transform
 # ---------------------------------------------------------------------
@@ -557,6 +603,67 @@ class AdaptiveEntropyCallback(Callback):
                 loss.entropy_coeff.fill_(entropy_coef)
 
 
+class EarlyStoppingCallback(Callback):
+    """Stop training when eval reward drops significantly from peak.
+
+    Monitors evaluation rollouts and tracks the best mean reward.
+    If the reward has not improved by `min_delta` for `patience`
+    consecutive evaluations, training stops early by capping max_n_frames.
+    """
+
+    def __init__(
+        self,
+        patience: int = 5,
+        min_delta: float = 1.0,
+        restore_best: bool = True,
+    ):
+        super().__init__()
+        self.patience = patience
+        self.min_delta = min_delta
+        self.restore_best = restore_best
+        self.best_reward = -float("inf")
+        self.best_frames = 0
+        self.wait = 0
+        self.stopped = False
+
+    def on_evaluation_end(self, rollouts):
+        if self.stopped:
+            return
+
+        # Compute mean reward from evaluation rollouts
+        rewards = []
+        for r in rollouts:
+            reward_key = None
+            for key in r.keys(include_nested=True):
+                if "reward" in str(key).lower() and "episode" not in str(key).lower():
+                    reward_key = key
+                    break
+            if reward_key is not None:
+                rewards.append(r.get(reward_key).mean().item())
+
+        if not rewards:
+            return
+
+        mean_reward = sum(rewards) / len(rewards)
+
+        if mean_reward > self.best_reward + self.min_delta:
+            self.best_reward = mean_reward
+            self.best_frames = self.experiment.total_frames
+            self.wait = 0
+        else:
+            self.wait += 1
+
+        if self.wait >= self.patience:
+            self.stopped = True
+            # Cap max_n_frames to current frames to stop training
+            self.experiment.config.max_n_frames = self.experiment.total_frames
+            print(
+                f"\n[EarlyStopping] Stopping at {self.experiment.total_frames} frames. "
+                f"Best reward: {self.best_reward:.2f} at {self.best_frames} frames. "
+                f"No improvement for {self.patience} evaluations.\n"
+            )
+
+
 class CurriculumCallback(Callback):
     """Gradually increase task difficulty by modifying package mass.
 
@@ -809,7 +916,8 @@ def apply_yaml_config(parser: argparse.ArgumentParser, yaml_cfg: dict) -> argpar
     for key in ("mode", "total_frames", "eval_interval", "eval_episodes",
                 "eval_static", "save_name", "tensorboard", "create_json",
                 "clean", "train_device", "sampling_device", "buffer_device",
-                "improved_auto_device"):
+                "improved_auto_device", "render", "evaluation",
+                "early_stopping", "early_stopping_patience", "early_stopping_delta"):
         if key in yaml_cfg:
             defaults[key] = yaml_cfg[key]
 
@@ -999,6 +1107,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--agent_embed_cells", type=str, default="128,128")
     parser.add_argument("--team_cells", type=str, default="256,256")
 
+    # Early stopping
+    parser.add_argument("--no_early_stopping", dest="early_stopping", action="store_false")
+    parser.set_defaults(early_stopping=True)
+    parser.add_argument("--early_stopping_patience", type=int, default=5, help="Stop after N evals without improvement")
+    parser.add_argument("--early_stopping_delta", type=float, default=1.0, help="Minimum improvement to reset patience")
+
     return parser
 
 
@@ -1117,6 +1231,16 @@ def make_configs(
 
     experiment_config.evaluation = bool(args.evaluation)
     experiment_config.render = bool(args.render)
+    # Check if render/video is actually supported
+    if experiment_config.render:
+        try:
+            import torchvision.io
+            if not hasattr(torchvision.io, "write_video"):
+                warnings.warn("torchvision.io.write_video not available; disabling render.")
+                experiment_config.render = False
+        except ImportError:
+            warnings.warn("torchvision not available; disabling render.")
+            experiment_config.render = False
     experiment_config.evaluation_interval = align_interval(
         args.eval_interval,
         frames_per_batch,
@@ -1188,6 +1312,12 @@ def run_one(args: argparse.Namespace, profile: str, seed: int, output_root: Path
                 final_mass=args.curriculum_final_mass,
                 curriculum_frames=args.curriculum_frames,
             ))
+    # Early stopping for all profiles
+    if args.early_stopping:
+        callbacks.append(EarlyStoppingCallback(
+            patience=args.early_stopping_patience,
+            min_delta=args.early_stopping_delta,
+        ))
 
     experiment = Experiment(
         task=task,
@@ -1212,6 +1342,8 @@ def run_one(args: argparse.Namespace, profile: str, seed: int, output_root: Path
     print(f">>> minibatch_size        = {experiment_config.on_policy_minibatch_size}")
     print(f">>> lr                    = {experiment_config.lr}")
     print(f">>> eval_interval         = {experiment_config.evaluation_interval}")
+    print(f">>> evaluation            = {experiment_config.evaluation}")
+    print(f">>> render (video)        = {experiment_config.render}")
     print(f">>> reward_shaping        = {profile == 'improved' and args.reward_shaping}")
     if profile == "improved":
         print(f">>> advantage_norm        = {args.advantage_norm}")
@@ -1342,12 +1474,21 @@ def main() -> None:
         raise ValueError("total_frames must be positive.")
 
     base_dir = Path(__file__).resolve().parent
-    output_root = (
-        Path(args.output_root).expanduser().resolve()
-        if args.output_root is not None
-        else base_dir / "outputs" / args.save_name
-    )
+
+    # Determine output root:
+    # 1. If --output_root is specified, use it directly
+    # 2. Otherwise, create a timestamped folder
+    if args.output_root:
+        output_root = Path(args.output_root)
+        if args.save_name:
+            output_root = output_root / args.save_name
+        output_root = output_root.expanduser().resolve()
+    else:
+        timestamp = time.strftime("%Y%m%d_%H%M%S")
+        save_name_with_time = f"{args.save_name}_{timestamp}"
+        output_root = base_dir / "outputs" / save_name_with_time
     output_root.mkdir(parents=True, exist_ok=True)
+    print(f">>> Output folder: {output_root}")
 
     seeds = parse_seeds(args)
 

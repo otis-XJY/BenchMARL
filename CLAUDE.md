@@ -18,6 +18,12 @@ Key deps: `benchmarl==1.5.2`, `torch==2.11.0+cu128`, `torchrl==0.11.1`, `tensord
 # Run improved training (compare mode, default)
 python mappo_balance_improved.py --mode compare --total_frames 200000
 
+# Config-driven experiment (preferred for reproducible runs)
+python mappo_balance_improved.py --config configs/01_standard_compare.yaml
+
+# Run with specific output directory (timestamped by default if not specified)
+python mappo_balance_improved.py --config configs/01_standard_compare.yaml --output_root outputs/my_experiment
+
 # Multi-seed comparison
 python mappo_balance_improved.py --mode compare --seeds 0,1,2 --total_frames 500000
 
@@ -27,9 +33,23 @@ python mappo_balance_improved.py --mode improved --tensorboard --total_frames 30
 # Baseline only
 python balance_code_xxylyl/CODE/train_vmas_balance_mappo.py --seed 42 --total_frames 200000
 
-# Generate comparison plots (auto-detects latest experiment)
-python plot.py
-python plot.py --outputs_dir ./outputs/vmas_balance_mappo_compare
+# Multi-algorithm comparison (IPPO, MADDPG, MASAC, etc.)
+python run_algorithm_compare.py --config configs/07_algo_ippo.yaml
+python run_algorithm_compare.py --algo mappo --seeds 0,1,2 --total_frames 200000
+python run_algorithm_compare.py --config configs/07_algo_maddpg.yaml --output_root outputs/my_experiment
+
+# Run all experiments (standard + ablations + algo comparisons)
+# Creates a timestamped folder outputs/YYYYMMDD_HHMMSS/ with all results
+bash run_all_experiments.sh
+
+# Generate analysis figures (auto-detects latest batch)
+python analyze_results.py
+
+# Analyze all experiments (including historical)
+python analyze_results.py --all
+
+# Analyze specific output directory
+python analyze_results.py --outputs_dir outputs/20260525_094522
 ```
 
 No tests, linting, or CI/CD are configured.
@@ -53,22 +73,53 @@ No tests, linting, or CI/CD are configured.
 - `run_one()` (line 710) — Single training run for one profile+seed.
 - `main()` (line 856) — Orchestrates multi-seed, multi-profile runs and prints summary tables.
 
+**`run_algorithm_compare.py`** — Multi-algorithm comparison runner. Supports 8 algorithms (MAPPO, IPPO, MADDPG, MASAC, ISAC, QMIX, VDN, IDDPG) via `ALGO_MAP` dict. Accepts `--config` YAML or `--algo` + `--seeds` CLI args. Outputs per-algorithm results for cross-algorithm analysis.
+
 **`plot.py`** — Reads BenchMARL CSV scalar logs, generates per-seed and comparison PNG plots. Uses `counters_total_frames.csv` as x-axis.
+
+**`analyze_results.py`** — Generates 8 publication-ready figures from experiment outputs: eval reward curves, multi-seed CI bands, ablation study curves, algorithm comparison curves, training efficiency (wall-clock + sample frames), loss curves, and ablation delta curves. Writes to `outputs/assignment_results/`.
 
 **`mappo_balance_benchmarl.py`** — BenchMARL standard flow version. Uses `Benchmark` API with JSON output (marl-eval format) and `Plotting` class for standardized evaluation.
 
 **`balance_code_xxylyl/CODE/train_vmas_balance_mappo.py`** — Original baseline script (no reward shaping, no comparison mode).
 
+## Config-Driven Experiments
+
+`configs/` contains 10 YAML experiment configs. Each config is self-documenting with a header comment explaining its purpose and run command. The `--config` flag on `mappo_balance_improved.py` and `run_algorithm_compare.py` loads these.
+
+Config naming convention:
+- `01_` — Standard comparison (baseline vs improved, all improvements)
+- `02_`–`05_` — Ablation studies (remove one improvement at a time)
+- `06_` — Variant with decomposed critic
+- `07_` — Algorithm comparisons (MAPPO vs IPPO vs MADDPG vs MASAC)
+
 ## Data Flow
 
-Training outputs (CSV scalars, TensorBoard logs, `.pt` checkpoints) go to `outputs/<experiment_name>/<profile>_seed_<n>/`. The plot script reads these CSVs and writes PNGs to `outputs/<experiment>/results/`.
+Training outputs (CSV scalars, TensorBoard logs, `.pt` checkpoints) go to `outputs/<timestamp>/<experiment_name>/<profile>_seed_<n>/`.
 
-Output structure:
+When using `run_all_experiments.sh`, all results are saved in a single timestamped folder:
 ```
-outputs/<experiment>/
-├── improved_seed_0/scalars/   # CSV logs per seed
-├── baseline_seed_0/scalars/
-└── results/                   # Generated plots
+outputs/<YYYYMMDD_HHMMSS>/
+├── exp01_standard_compare/          # Standard comparison
+│   ├── baseline_seed_0/scalars/     # CSV logs per seed
+│   ├── baseline_seed_1/scalars/
+│   ├── improved_seed_0/scalars/
+│   └── ...
+├── exp02_ablation_no_reward_shaping/
+├── exp03_ablation_no_advantage_norm/
+├── exp04_ablation_no_adaptive_entropy/
+├── exp05_ablation_no_curriculum/
+├── algo_compare_ippo/
+├── algo_compare_maddpg/
+└── analysis_results_*/              # Generated plots
+    ├── fig1_seed_curves.png
+    ├── fig2_mean_std_comparison.png
+    └── ...
+```
+
+When running individual experiments without `--output_root`, results are saved to:
+```
+outputs/<save_name>_<timestamp>/
 ```
 
 ## BenchMARL Config Pattern

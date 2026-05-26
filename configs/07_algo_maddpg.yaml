@@ -7,19 +7,33 @@
 
 algo: maddpg
 seeds: [0, 1, 2]
-total_frames: 200000
+total_frames: 400000
 
-train_device: "cuda:2"
-sampling_device: "cuda:2"
-buffer_device: "cuda:2"
+train_device: "cuda:0"
+sampling_device: "cuda:0"
+buffer_device: "cuda:0"
 
-frames_per_batch: 2000
+# Off-policy 参数调整
+frames_per_batch: 1000       # 每次收集较少帧，增加更新频率
 n_envs: 10
-minibatch_iters: 10
-minibatch_size: 500
-lr: 0.0003
+minibatch_iters: 100         # 增加每步训练次数
+minibatch_size: 256          # 使用标准 batch size
+lr: 0.001                    # 提高学习率
 
+# 探索参数 (高斯噪声)
+exploration_eps_init: 0.5    # 降低初始噪声
+exploration_eps_end: 0.05    # 提高最终噪声，保持探索
+
+# Replay buffer 参数
+off_policy_init_random_frames: 5000  # 预填充随机数据
+off_policy_memory_size: 500000       # 减小 buffer，加快数据新鲜度
+
+# --- Evaluation (matching BenchMARL reference) ---
+evaluation: true
+render: true
 eval_interval: 20000
-eval_episodes: 5
+eval_episodes: 10
 
-save_folder: "outputs/algo_compare_maddpg"
+# --- Output ---
+save_folder: "outputs/algo_compare_maddpg_v2"
+create_json: true

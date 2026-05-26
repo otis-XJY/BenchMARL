@@ -14,6 +14,8 @@ import time
 from pathlib import Path
 from typing import List
 
+import warnings
+
 import torch
 import yaml
 
@@ -76,6 +78,7 @@ def run_single(algo_name: str, seed: int, args, save_folder: Path) -> dict:
     experiment_config.evaluation_episodes = args.eval_episodes
     experiment_config.evaluation_deterministic_actions = True
     experiment_config.evaluation_static = True
+    experiment_config.render = True
     experiment_config.save_folder = str(save_folder)
 
     experiment_config.on_policy_collected_frames_per_batch = args.frames_per_batch
@@ -83,12 +86,41 @@ def run_single(algo_name: str, seed: int, args, save_folder: Path) -> dict:
     experiment_config.on_policy_n_minibatch_iters = args.minibatch_iters
     experiment_config.on_policy_minibatch_size = args.minibatch_size
 
+    # Off-policy parameters (for MADDPG, MASAC, etc.)
+    experiment_config.off_policy_collected_frames_per_batch = args.frames_per_batch
+    experiment_config.off_policy_n_envs_per_worker = args.n_envs
+    experiment_config.off_policy_n_optimizer_steps = args.minibatch_iters
+    experiment_config.off_policy_train_batch_size = args.minibatch_size
+
+    # Extra off-policy parameters from config
+    if args.off_policy_init_random_frames is not None:
+        experiment_config.off_policy_init_random_frames = args.off_policy_init_random_frames
+    if args.off_policy_memory_size is not None:
+        experiment_config.off_policy_memory_size = args.off_policy_memory_size
+
+    # Exploration parameters
+    if args.exploration_eps_init is not None:
+        experiment_config.exploration_eps_init = args.exploration_eps_init
+    if args.exploration_eps_end is not None:
+        experiment_config.exploration_eps_end = args.exploration_eps_end
+
     if args.lr is not None:
         experiment_config.lr = args.lr
 
     run_dir = save_folder / f"{algo_name}_seed_{seed}"
     run_dir.mkdir(parents=True, exist_ok=True)
     experiment_config.save_folder = str(run_dir)
+
+    # Check if render/video is actually supported
+    if experiment_config.render:
+        try:
+            import torchvision.io
+            if not hasattr(torchvision.io, "write_video"):
+                warnings.warn("torchvision.io.write_video not available; disabling render.")
+                experiment_config.render = False
+        except ImportError:
+            warnings.warn("torchvision not available; disabling render.")
+            experiment_config.render = False
 
     experiment = Experiment(
         task=task,
@@ -124,7 +156,7 @@ def main():
     parser.add_argument("--config", type=str, default=None, help="YAML config file")
     parser.add_argument("--algo", type=str, default=None, choices=list(ALGO_MAP.keys()))
     parser.add_argument("--seeds", type=str, default="0,1,2")
-    parser.add_argument("--total_frames", type=int, default=200000)
+    parser.add_argument("--total_frames", type=int, default=400000)
     parser.add_argument("--train_device", type=str, default="cuda:0")
     parser.add_argument("--sampling_device", type=str, default="cuda:0")
     parser.add_argument("--buffer_device", type=str, default="cuda:0")
@@ -138,6 +170,15 @@ def main():
     parser.add_argument("--task_n_agents", type=int, default=None)
     parser.add_argument("--task_package_mass", type=float, default=None)
     parser.add_argument("--save_folder", type=str, default=None)
+    parser.add_argument("--output_root", type=str, default=None, help="Root output directory (overrides save_folder)")
+
+    # Off-policy specific parameters
+    parser.add_argument("--off_policy_init_random_frames", type=int, default=None)
+    parser.add_argument("--off_policy_memory_size", type=int, default=None)
+
+    # Exploration parameters
+    parser.add_argument("--exploration_eps_init", type=float, default=None)
+    parser.add_argument("--exploration_eps_end", type=float, default=None)
 
     # Pre-parse for --config
     known, _ = parser.parse_known_args()
@@ -147,7 +188,9 @@ def main():
         for key in ("algo", "total_frames", "train_device", "sampling_device",
                      "buffer_device", "frames_per_batch", "n_envs", "minibatch_iters",
                      "minibatch_size", "lr", "eval_interval", "eval_episodes",
-                     "task_n_agents", "task_package_mass", "save_folder"):
+                     "task_n_agents", "task_package_mass", "save_folder",
+                     "off_policy_init_random_frames", "off_policy_memory_size",
+                     "exploration_eps_init", "exploration_eps_end"):
             if key in cfg:
                 defaults[key] = cfg[key]
         if "seeds" in cfg:
@@ -163,11 +206,17 @@ def main():
     seeds = [int(s.strip()) for s in args.seeds.split(",")]
 
     base_dir = Path(__file__).resolve().parent
-    if args.save_folder:
+
+    # Determine save folder: output_root takes priority, then save_folder, then default
+    if args.output_root:
+        save_folder = Path(args.output_root) / f"algo_compare_{args.algo}"
+    elif args.save_folder:
         save_folder = Path(args.save_folder)
     else:
         save_folder = base_dir / "outputs" / f"algo_compare_{args.algo}"
     save_folder.mkdir(parents=True, exist_ok=True)
+
+    print(f">>> Output folder: {save_folder}")
 
     summaries = []
     for seed in seeds:

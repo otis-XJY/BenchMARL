@@ -1,5 +1,17 @@
 ![BenchMARL](https://raw.githubusercontent.com/matteobettini/benchmarl_sphinx_theme/master/benchmarl_sphinx_theme/static/img/benchmarl.png?raw=true)
 
+# 单个实验
+python mappo_balance_improved.py --config configs/01_standard_compare.yaml
+
+# 并行运行 (利用 8 块 GPU)
+python mappo_balance_improved.py --config configs/02_ablation_no_reward_shaping.yaml &
+python mappo_balance_improved.py --config configs/03_ablation_no_advantage_norm.yaml &
+python mappo_balance_improved.py --config configs/04_ablation_no_adaptive_entropy.yaml &
+python mappo_balance_improved.py --config configs/05_ablation_no_curriculum.yaml &
+
+# 算法对比
+python run_algorithm_compare.py --config configs/07_algo_ippo.yaml
+python run_algorithm_compare.py --config configs/07_algo_maddpg.yaml
 
 # BenchMARL
 [![tests](https://github.com/facebookresearch/BenchMARL/actions/workflows/unit_tests.yml/badge.svg)](test)

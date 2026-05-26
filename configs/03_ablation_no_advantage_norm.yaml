@@ -13,7 +13,7 @@ sampling_device: "cuda:2"
 buffer_device: "cuda:2"
 improved_auto_device: false
 
-total_frames: 200000
+total_frames: 400000
 
 improved:
   frames_per_batch: 4000
@@ -50,8 +50,18 @@ improved:
 
   decomposed_critic: false
 
+# --- Evaluation (matching BenchMARL reference) ---
+evaluation: true
+render: true
 eval_interval: 20000
-eval_episodes: 5
+eval_episodes: 10
 eval_static: true
+
+# --- Output ---
 save_name: "exp03_ablation_no_advantage_norm"
 create_json: true
+
+# --- Early Stopping ---
+early_stopping: true
+early_stopping_patience: 5
+early_stopping_delta: 1.0

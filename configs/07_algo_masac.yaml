@@ -7,7 +7,7 @@
 
 algo: masac
 seeds: [0, 1, 2]
-total_frames: 200000
+total_frames: 400000
 
 train_device: "cuda:3"
 sampling_device: "cuda:3"
@@ -19,7 +19,12 @@ minibatch_iters: 10
 minibatch_size: 256
 lr: 0.0003
 
+# --- Evaluation (matching BenchMARL reference) ---
+evaluation: true
+render: true
 eval_interval: 20000
-eval_episodes: 5
+eval_episodes: 10
 
+# --- Output ---
 save_folder: "outputs/algo_compare_masac"
+create_json: true
